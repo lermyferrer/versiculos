@@ -47,10 +47,10 @@ onMounted(() => {
     class="relative min-h-screen text-white flex flex-col items-center px-12 py-16 gap-8 bg-cover bg-center"
     :style="{ background: showBackground ? backgroundStyle : 'transparent' }"
   >
-    <div v-if="reference" class="absolute top-42 text-center flex items-baseline gap-6">
-      <span class="text-8xl font-semibold text-white uppercase">{{ reference }}</span>
-      <span class="text-8xl font-semibold text-white">-</span>
-      <span class="text-8xl font-semibold text-white">{{ version }}</span>
+    <div v-if="reference" class="absolute top-42 text-center flex items-baseline gap-6 uppercase" style="font-family: 'Kaushan Script', cursive">
+      <span class="text-8xl text-white">{{ reference }}</span>
+      <span class="text-8xl text-white">-</span>
+      <span class="text-8xl text-white">{{ version }}</span>
     </div>
     <img
       v-if="showBackground && !selectedBackground.hideLogo"

@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Fuente del título de la proyección, bundleada localmente para no depender
+   de internet durante el servicio (nada de Google Fonts por CDN). */
+@font-face {
+  font-family: "Kaushan Script";
+  src: url("./assets/fonts/KaushanScript-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 html,
 body,
 #app {

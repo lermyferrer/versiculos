@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { fetchBooks, fetchChapter, searchText, TRANSLATIONS, type Book, type Verse, type SearchResult } from '../services/bolls'
 import { BACKGROUNDS } from '../assets/backgrounds'
 
@@ -60,7 +60,14 @@ watch(translation, async () => {
   }
 })
 
+// Elegir un resultado de "Buscar por texto" también cambia bookId/chapter, lo
+// que dispararía estos dos watchers y borraría el versículo recién elegido en
+// una carrera de timing (el watcher de chapter hace su propio fetch async).
+// Esta bandera los deja en pausa mientras selectSearchResult arma el estado a mano.
+let suppressBookOrChapterWatch = false
+
 watch(bookId, () => {
+  if (suppressBookOrChapterWatch) return
   chapter.value = undefined
   verses.value = []
   selectedVerses.value = []
@@ -68,10 +75,11 @@ watch(bookId, () => {
 
 const loadingVerses = ref(false)
 
-watch(chapter, async () => {
-  selectedVerses.value = []
-  verses.value = []
-  if (!bookId.value || !chapter.value) return
+async function loadChapterVerses() {
+  if (!bookId.value || !chapter.value) {
+    verses.value = []
+    return
+  }
   error.value = ''
   loadingVerses.value = true
   try {
@@ -81,6 +89,13 @@ watch(chapter, async () => {
   } finally {
     loadingVerses.value = false
   }
+}
+
+watch(chapter, () => {
+  if (suppressBookOrChapterWatch) return
+  selectedVerses.value = []
+  verses.value = []
+  loadChapterVerses()
 })
 
 // Búsqueda de texto en toda la Biblia (bolls.life /v2/find), con debounce simple.
@@ -113,10 +128,10 @@ async function selectSearchResult(result: SearchResult) {
   textSearch.value = ''
   textSearchResults.value = []
   bookSearch.value = bookName(result.book)
+  suppressBookOrChapterWatch = true
   bookId.value = result.book
-  await nextTick()
   chapter.value = result.chapter
-  await nextTick()
+  suppressBookOrChapterWatch = false
   verses.value = chosen
   selectedVerses.value = [result.verse]
 }
@@ -131,6 +146,14 @@ function toggleVerse(v: number) {
   }
   selectedVerses.value.push(v)
 }
+
+// Select de "Versículo" junto al de Capítulo, como atajo a la lista de abajo.
+const selectedVerseNumber = computed({
+  get: () => selectedVerses.value[0],
+  set: (v: number | undefined) => {
+    if (v !== undefined) toggleVerse(v)
+  },
+})
 
 // Agrupa números consecutivos ("16,17,18,20" -> "16-18,20") para la referencia.
 function formatRanges(nums: number[]) {
@@ -152,6 +175,22 @@ function formatRanges(nums: number[]) {
 }
 
 const isShowingVerse = ref(false)
+
+// Si el versículo elegido (por select, búsqueda, o clic) queda fuera de la
+// vista en la lista de abajo, la desplaza para mostrarlo. Mira "verses" además
+// de "selectedVerses" porque en la búsqueda de texto ambos cambian en pasos
+// separados (cambia el capítulo y recién después carga la lista) — con
+// flush: "post" se dispara ya con el DOM actualizado, sin importar cuál de
+// los dos terminó de asentarse último.
+watch(
+  [selectedVerses, verses],
+  () => {
+    const v = selectedVerses.value[0]
+    if (v === undefined) return
+    document.getElementById(`verse-${v}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  },
+  { flush: 'post' },
+)
 
 const chosenVerses = computed(() =>
   [...selectedVerses.value]
@@ -325,6 +364,13 @@ watch(backgroundId, syncBackground)
           <option v-for="c in selectedBook?.chapters ?? 0" :key="c" :value="c">{{ c }}</option>
         </select>
       </label>
+      <label class="flex flex-col gap-1">
+        Versículo
+        <select v-model.number="selectedVerseNumber" :disabled="!verses.length" class="bg-slate-800 rounded px-3 py-2 w-28">
+          <option :value="undefined" disabled>—</option>
+          <option v-for="v in verses" :key="v.pk" :value="v.verse">{{ v.verse }}</option>
+        </select>
+      </label>
     </div>
 
     <p v-if="error" class="text-red-400">{{ error }}</p>
@@ -341,6 +387,7 @@ watch(backgroundId, syncBackground)
         <button
           v-for="v in verses"
           :key="v.pk"
+          :id="`verse-${v.verse}`"
           type="button"
           @click="toggleVerse(v.verse)"
           class="text-left rounded px-3 py-2"
