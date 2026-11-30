@@ -2,7 +2,7 @@ import azul from './fondo-azul.jpg'
 import azul2 from './fondo-azul-2.jpg'
 import zul3 from './fondo-zul-3.jpg'
 import humo from './fondo-humo.png'
-import hombreIntegral from './Hombre integral.png'
+import hombreIntegral from './Hombre integral.jpg'
 
 export interface Background {
   id: string
