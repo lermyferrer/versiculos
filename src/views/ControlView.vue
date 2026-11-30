@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { fetchBooks, fetchChapter, searchText, TRANSLATIONS, type Book, type Verse, type SearchResult } from '../services/bolls'
 import { BACKGROUNDS } from '../assets/backgrounds'
+import { bookAbbrev, OLD_TESTAMENT_MAX_BOOKID } from '../assets/bookAbbrev'
 
 const translation = ref(TRANSLATIONS[0].code)
 const books = ref<Book[]>([])
 const bookId = ref<number>()
-const bookSearch = ref('')
 const chapter = ref<number>()
 const verses = ref<Verse[]>([])
 const selectedVerses = ref<number[]>([])
@@ -15,25 +15,81 @@ const error = ref('')
 const selectedBook = computed(() => books.value.find((b) => b.bookid === bookId.value))
 const bookName = (id: number) => books.value.find((b) => b.bookid === id)?.name ?? ''
 
-// El input de "Libro" es de texto libre con una lista de sugerencias propia (no
-// <datalist> nativo: el navegador no deja cambiarle la fuente ni el fondo blanco).
-const showBookSuggestions = ref(false)
-const bookSuggestions = computed(() => {
-  const q = bookSearch.value.trim().toLowerCase()
-  if (!q) return []
-  return books.value.filter((b) => b.name.toLowerCase().includes(q)).slice(0, 8)
-})
+// Grilla de libros por testamento (abreviados, para que los botones no sean
+// largos) en vez de un desplegable/buscador de texto.
+const testamentTab = ref<'AT' | 'NT' | 'GROUP'>('AT')
+const booksByTestament = computed(() => ({
+  AT: books.value.filter((b) => b.bookid <= OLD_TESTAMENT_MAX_BOOKID),
+  NT: books.value.filter((b) => b.bookid > OLD_TESTAMENT_MAX_BOOKID),
+  GROUP: [] as Book[],
+}))
 
-function pickBook(b: Book) {
+function selectBook(b: Book) {
   bookId.value = b.bookid
-  bookSearch.value = b.name
-  showBookSuggestions.value = false
 }
 
-function hideBookSuggestionsSoon() {
-  setTimeout(() => {
-    showBookSuggestions.value = false
-  }, 150)
+// Elegir un resultado de "Buscar por texto" o un versículo agrupado también
+// cambia bookId/chapter, lo que dispararía los watchers de abajo y borraría el
+// versículo recién elegido en una carrera de timing (el watcher de chapter
+// hace su propio fetch async). Esta bandera los deja en pausa mientras se
+// arma el estado a mano.
+let suppressBookOrChapterWatch = false
+
+// "Versículos agrupados": lista armada a mano (ej. el listado que da el
+// Pastor) para ir directo a cada uno sin tener que navegar libro/capítulo de
+// nuevo. Se guarda en localStorage para que sobreviva a un reinicio de la app.
+interface GroupedVerse {
+  bookId: number
+  chapter: number
+  verse: number
+}
+const GROUP_STORAGE_KEY = 'versiculos.grupo'
+
+function loadGroupedVerses(): GroupedVerse[] {
+  try {
+    const raw = localStorage.getItem(GROUP_STORAGE_KEY)
+    return raw ? JSON.parse(raw) : []
+  } catch {
+    return []
+  }
+}
+
+const groupedVerses = ref<GroupedVerse[]>(loadGroupedVerses())
+
+watch(
+  groupedVerses,
+  (list) => {
+    localStorage.setItem(GROUP_STORAGE_KEY, JSON.stringify(list))
+  },
+  { deep: true },
+)
+
+function addSelectedToGroup() {
+  if (!bookId.value || !chapter.value || !selectedVerses.value.length) return
+  const verse = selectedVerses.value[0]
+  const alreadyGrouped = groupedVerses.value.some(
+    (g) => g.bookId === bookId.value && g.chapter === chapter.value && g.verse === verse,
+  )
+  if (alreadyGrouped) return
+  groupedVerses.value.push({ bookId: bookId.value, chapter: chapter.value, verse })
+}
+
+function removeFromGroup(index: number) {
+  groupedVerses.value.splice(index, 1)
+}
+
+async function goToGrouped(g: GroupedVerse) {
+  const chosen = await fetchChapter(translation.value, g.bookId, g.chapter)
+  suppressBookOrChapterWatch = true
+  bookId.value = g.bookId
+  chapter.value = g.chapter
+  // watch(bookId)/watch(chapter) corren en el siguiente microtask, no al
+  // instante: hay que esperarlos (ya en silencio) antes de bajar la bandera,
+  // si no corren después con la bandera ya en false y pisan la selección.
+  await nextTick()
+  suppressBookOrChapterWatch = false
+  verses.value = chosen
+  selectedVerses.value = [g.verse]
 }
 
 async function loadBooks() {
@@ -59,12 +115,6 @@ watch(translation, async () => {
     error.value = (e as Error).message
   }
 })
-
-// Elegir un resultado de "Buscar por texto" también cambia bookId/chapter, lo
-// que dispararía estos dos watchers y borraría el versículo recién elegido en
-// una carrera de timing (el watcher de chapter hace su propio fetch async).
-// Esta bandera los deja en pausa mientras selectSearchResult arma el estado a mano.
-let suppressBookOrChapterWatch = false
 
 watch(bookId, () => {
   if (suppressBookOrChapterWatch) return
@@ -127,10 +177,11 @@ async function selectSearchResult(result: SearchResult) {
   const chosen = await fetchChapter(translation.value, result.book, result.chapter)
   textSearch.value = ''
   textSearchResults.value = []
-  bookSearch.value = bookName(result.book)
+  testamentTab.value = result.book <= OLD_TESTAMENT_MAX_BOOKID ? 'AT' : 'NT'
   suppressBookOrChapterWatch = true
   bookId.value = result.book
   chapter.value = result.chapter
+  await nextTick()
   suppressBookOrChapterWatch = false
   verses.value = chosen
   selectedVerses.value = [result.verse]
@@ -146,14 +197,6 @@ function toggleVerse(v: number) {
   }
   selectedVerses.value.push(v)
 }
-
-// Select de "Versículo" junto al de Capítulo, como atajo a la lista de abajo.
-const selectedVerseNumber = computed({
-  get: () => selectedVerses.value[0],
-  set: (v: number | undefined) => {
-    if (v !== undefined) toggleVerse(v)
-  },
-})
 
 // Agrupa números consecutivos ("16,17,18,20" -> "16-18,20") para la referencia.
 function formatRanges(nums: number[]) {
@@ -254,7 +297,7 @@ watch(backgroundId, syncBackground)
 <template>
   <main class="h-screen overflow-y-auto bg-slate-900 text-white p-6 flex flex-col gap-4">
     <div class="flex justify-between items-center">
-      <h1 class="text-4xl font-bold">Versículos — Control</h1>
+      <h1 class="text-5xl font-bold">Control Versículos - CBI NACIDOS DE NUEVO</h1>
       <div class="flex gap-3 items-end">
         <div class="flex flex-col gap-1">
           <span class="text-xs text-slate-400">Fondo</span>
@@ -286,118 +329,188 @@ watch(backgroundId, syncBackground)
       </div>
     </div>
 
-    <label class="flex flex-col gap-1">
-      Buscar por texto (en toda la Biblia)
-      <div class="relative">
-        <input
-          v-model="textSearch"
-          type="text"
-          placeholder="Ej. amor, gracia, salvación..."
-          class="bg-slate-800 rounded px-3 py-2 w-full pr-10"
-        />
+    <div class="flex gap-6 flex-1 min-h-0">
+    <div class="w-1/2 flex flex-col gap-4 min-h-0 overflow-y-auto pr-2">
+      <label class="flex flex-col gap-1 items-center text-center">
+        Buscar por texto (en toda la Biblia)
+        <div class="relative w-full">
+          <input
+            v-model="textSearch"
+            type="text"
+            placeholder="Ej. amor, gracia, salvación..."
+            class="bg-slate-800 rounded px-3 py-2 w-full pr-10"
+          />
+          <button
+            v-if="textSearch"
+            type="button"
+            @click="textSearch = ''"
+            class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white px-2"
+            aria-label="Limpiar búsqueda"
+          >
+            ✕
+          </button>
+        </div>
+      </label>
+
+      <div v-if="textSearch.trim().length >= 3" class="flex flex-col gap-1 max-h-64 overflow-y-auto pr-2">
+        <p v-if="searchingText" class="text-sm text-slate-400">Buscando...</p>
+        <p v-else-if="!textSearchResults.length" class="text-sm text-slate-400">Sin resultados.</p>
         <button
-          v-if="textSearch"
+          v-for="r in textSearchResults.slice(0, 200)"
+          :key="r.pk"
           type="button"
-          @click="textSearch = ''"
-          class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white px-2"
-          aria-label="Limpiar búsqueda"
+          @click="selectSearchResult(r)"
+          class="text-left rounded px-3 py-2 bg-slate-800 hover:bg-slate-700"
         >
-          ✕
+          <span class="text-slate-400 mr-2">{{ bookName(r.book) }} {{ r.chapter }}:{{ r.verse }}</span
+          >{{ r.text.replace(/<[^>]+>/g, '') }}
+        </button>
+        <p v-if="textSearchResults.length > 200" class="text-xs text-slate-500">
+          Mostrando los primeros 200 de {{ textSearchResults.length }} resultados — afiná la búsqueda.
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <span>Versión</span>
+        <div class="flex gap-2">
+          <button
+            v-for="t in TRANSLATIONS"
+            :key="t.code"
+            type="button"
+            @click="translation = t.code"
+            class="rounded px-4 py-2"
+            :class="translation === t.code ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
+          >
+            {{ t.code }}
+          </button>
+        </div>
+      </div>
+
+      <hr class="border-slate-700" />
+
+      <div class="flex gap-2 flex-wrap">
+        <button
+          type="button"
+          @click="testamentTab = 'AT'"
+          class="rounded px-4 py-2"
+          :class="testamentTab === 'AT' ? 'bg-blue-700' : 'bg-slate-800 hover:bg-slate-700'"
+        >
+          Libros Antiguo Testamento
+        </button>
+        <button
+          type="button"
+          @click="testamentTab = 'NT'"
+          class="rounded px-4 py-2"
+          :class="testamentTab === 'NT' ? 'bg-blue-700' : 'bg-slate-800 hover:bg-slate-700'"
+        >
+          Libros Nuevo Testamento
+        </button>
+        <button
+          type="button"
+          @click="testamentTab = 'GROUP'"
+          class="rounded px-4 py-2"
+          :class="testamentTab === 'GROUP' ? 'bg-blue-700' : 'bg-slate-800 hover:bg-slate-700'"
+        >
+          Versículos agrupados ({{ groupedVerses.length }})
         </button>
       </div>
-    </label>
 
-    <div v-if="textSearch.trim().length >= 3" class="flex flex-col gap-1 max-h-64 overflow-y-auto pr-2">
-      <p v-if="searchingText" class="text-sm text-slate-400">Buscando...</p>
-      <p v-else-if="!textSearchResults.length" class="text-sm text-slate-400">Sin resultados.</p>
+      <div v-if="testamentTab !== 'GROUP'" class="flex flex-wrap gap-2">
+        <button
+          v-for="b in booksByTestament[testamentTab]"
+          :key="b.bookid"
+          type="button"
+          @click="selectBook(b)"
+          class="rounded w-14 h-14 flex items-center justify-center"
+          :class="bookId === b.bookid ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
+        >
+          {{ bookAbbrev(b.bookid) }}
+        </button>
+      </div>
+
+      <div v-else class="flex flex-col gap-2">
+        <p v-if="!groupedVerses.length" class="text-sm text-slate-400">
+          Todavía no agregaste versículos al grupo — elegí uno y tocá "Agregar a grupo".
+        </p>
+        <div v-for="(g, i) in groupedVerses" :key="i" class="flex items-center gap-2">
+          <button
+            type="button"
+            @click="goToGrouped(g)"
+            class="flex-1 text-left rounded px-3 py-2 bg-slate-800 hover:bg-slate-700"
+          >
+            {{ bookName(g.bookId) }} {{ g.chapter }}:{{ g.verse }}
+          </button>
+          <button
+            type="button"
+            @click="removeFromGroup(i)"
+            class="text-slate-400 hover:text-white px-2"
+            aria-label="Quitar del grupo"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div v-if="selectedBook && testamentTab !== 'GROUP'" class="flex flex-col gap-2">
+        <h2 class="text-2xl font-semibold">{{ selectedBook.name }}</h2>
+        <p class="text-sm text-slate-400">Capítulos</p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="c in selectedBook.chapters"
+            :key="c"
+            type="button"
+            @click="chapter = c"
+            class="rounded w-12 h-12 flex items-center justify-center"
+            :class="chapter === c ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
+          >
+            {{ c }}
+          </button>
+        </div>
+      </div>
+
+      <hr v-if="selectedBook && testamentTab !== 'GROUP'" class="border-slate-700" />
+
+      <p v-if="error" class="text-red-400">{{ error }}</p>
+
+      <p v-if="loadingVerses" class="text-sm text-slate-400">Cargando versículos...</p>
+      <div v-else-if="chapter && verses.length" class="flex flex-col gap-2">
+        <p class="text-sm text-slate-400">Versículos (tocá uno para mostrarlo, tocar otro lo reemplaza)</p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="v in verses"
+            :key="v.pk"
+            type="button"
+            @click="toggleVerse(v.verse)"
+            class="rounded w-12 h-12 flex items-center justify-center"
+            :class="selectedVerses.includes(v.verse) ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
+          >
+            {{ v.verse }}
+          </button>
+        </div>
+        <button
+          v-if="selectedVerses.length"
+          type="button"
+          @click="addSelectedToGroup"
+          class="self-start rounded px-4 py-2 bg-slate-700 hover:bg-slate-600 text-sm"
+        >
+          + Agregar a grupo
+        </button>
+      </div>
+    </div>
+
+    <div class="w-1/2 flex flex-col gap-1 min-h-0 overflow-y-auto pr-2">
       <button
-        v-for="r in textSearchResults.slice(0, 200)"
-        :key="r.pk"
+        v-for="v in verses"
+        :key="v.pk"
+        :id="`verse-${v.verse}`"
         type="button"
-        @click="selectSearchResult(r)"
-        class="text-left rounded px-3 py-2 bg-slate-800 hover:bg-slate-700"
+        @click="toggleVerse(v.verse)"
+        class="text-left rounded px-3 py-2"
+        :class="selectedVerses.includes(v.verse) ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
       >
-        <span class="text-slate-400 mr-2">{{ bookName(r.book) }} {{ r.chapter }}:{{ r.verse }}</span
-        >{{ r.text.replace(/<[^>]+>/g, '') }}
+        <span class="text-slate-400 mr-2">{{ v.verse }}</span>{{ v.text.replace(/<[^>]+>/g, '') }}
       </button>
-      <p v-if="textSearchResults.length > 200" class="text-xs text-slate-500">
-        Mostrando los primeros 200 de {{ textSearchResults.length }} resultados — afiná la búsqueda.
-      </p>
     </div>
-
-    <div class="flex gap-3 items-end flex-wrap">
-      <label class="flex flex-col gap-1">
-        Versión
-        <select v-model="translation" class="bg-slate-800 rounded px-3 py-2 w-64">
-          <option v-for="t in TRANSLATIONS" :key="t.code" :value="t.code">{{ t.label }}</option>
-        </select>
-      </label>
-      <label class="flex flex-col gap-1 relative">
-        Libro
-        <input
-          v-model="bookSearch"
-          type="text"
-          placeholder="Escribí para buscar..."
-          class="bg-slate-800 rounded px-3 py-2 w-64"
-          @focus="showBookSuggestions = true"
-          @blur="hideBookSuggestionsSoon"
-        />
-        <ul
-          v-if="showBookSuggestions && bookSuggestions.length"
-          class="absolute top-full left-0 mt-1 w-64 max-h-56 overflow-y-auto bg-slate-800 border border-slate-700 rounded shadow-lg z-10"
-        >
-          <li v-for="b in bookSuggestions" :key="b.bookid">
-            <button
-              type="button"
-              @mousedown.prevent="pickBook(b)"
-              class="w-full text-left px-3 py-2 hover:bg-slate-700"
-            >
-              {{ b.name }}
-            </button>
-          </li>
-        </ul>
-      </label>
-      <label class="flex flex-col gap-1">
-        Capítulo
-        <select v-model.number="chapter" :disabled="!selectedBook" class="bg-slate-800 rounded px-3 py-2 w-28">
-          <option :value="undefined" disabled>—</option>
-          <option v-for="c in selectedBook?.chapters ?? 0" :key="c" :value="c">{{ c }}</option>
-        </select>
-      </label>
-      <label class="flex flex-col gap-1">
-        Versículo
-        <select v-model.number="selectedVerseNumber" :disabled="!verses.length" class="bg-slate-800 rounded px-3 py-2 w-28">
-          <option :value="undefined" disabled>—</option>
-          <option v-for="v in verses" :key="v.pk" :value="v.verse">{{ v.verse }}</option>
-        </select>
-      </label>
-    </div>
-
-    <p v-if="error" class="text-red-400">{{ error }}</p>
-
-    <p v-if="verses.length && !loadingVerses" class="text-sm text-slate-400">
-      Tocá un versículo para mostrarlo (tocar otro lo reemplaza).
-    </p>
-
-    <div class="flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto pr-2">
-      <div v-if="loadingVerses" class="flex-1 flex items-center justify-center text-xl text-slate-400">
-        Cargando versículos...
-      </div>
-      <template v-else>
-        <button
-          v-for="v in verses"
-          :key="v.pk"
-          :id="`verse-${v.verse}`"
-          type="button"
-          @click="toggleVerse(v.verse)"
-          class="text-left rounded px-3 py-2"
-          :class="
-            selectedVerses.includes(v.verse) ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'
-          "
-        >
-          <span class="text-slate-400 mr-2">{{ v.verse }}</span>{{ v.text.replace(/<[^>]+>/g, '') }}
-        </button>
-      </template>
     </div>
   </main>
 </template>
