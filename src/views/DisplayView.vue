@@ -56,7 +56,7 @@ onMounted(() => {
       v-if="showBackground && !selectedBackground.hideLogo"
       :src="logo"
       alt=""
-      class="absolute bottom-10 right-10 w-40 h-40 object-contain opacity-35"
+      class="absolute bottom-10 right-10 w-40 h-40 object-contain"
     />
     <div class="flex flex-col gap-6 w-full max-w-[125rem] mt-70">
       <p v-for="v in verses" :key="v.number" :class="verseTextClass" class="leading-tight text-left font-light">
