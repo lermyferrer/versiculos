@@ -262,8 +262,6 @@ watch(textSearch, (q) => {
 
 async function selectSearchResult(result: SearchResult) {
   const chosen = await fetchChapter(translation.value, result.book, result.chapter)
-  textSearch.value = ''
-  textSearchResults.value = []
   testamentTab.value = result.book <= OLD_TESTAMENT_MAX_BOOKID ? 'AT' : 'NT'
   suppressBookOrChapterWatch = true
   bookId.value = result.book
