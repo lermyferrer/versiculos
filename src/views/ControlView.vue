@@ -384,7 +384,7 @@ watch(backgroundId, syncBackground)
 <template>
   <main class="h-screen overflow-y-auto bg-slate-900 text-white p-6 flex flex-col gap-4">
     <div class="flex justify-between items-center">
-      <h1 class="text-5xl font-semibold">CONTROL VERSICULOS - CBI NACIDOS DE NUEVO</h1>
+      <h1 class="text-4xl font-semibold">CONTROL VERSICULOS - CBI NACIDOS DE NUEVO</h1>
       <div class="flex gap-3 items-end">
         <div class="flex flex-col gap-1">
           <span class="text-xs text-slate-400">Fondo</span>
