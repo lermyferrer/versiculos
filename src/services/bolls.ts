@@ -63,8 +63,13 @@ export interface SearchResult {
 }
 
 // Búsqueda de texto en toda la Biblia (no solo el capítulo/libro elegido).
+// bolls.life busca raro si la primera letra va en minúscula: a veces no
+// encuentra nada, o devuelve resultados sin relación, aunque la frase exista
+// tal cual en el texto. Mandándola con la primera letra en mayúscula
+// funciona bien (comprobado con "velad y orad" -> "Velad y orad").
 export async function searchText(translation: TranslationCode, query: string): Promise<SearchResult[]> {
-  const res = await fetch(`${BASE}/v2/find/${translation}?search=${encodeURIComponent(query)}`)
+  const normalized = query.charAt(0).toUpperCase() + query.slice(1)
+  const res = await fetch(`${BASE}/v2/find/${translation}?search=${encodeURIComponent(normalized)}`)
   if (!res.ok) throw new Error('No se pudo buscar')
   const data = await res.json()
   return data.results

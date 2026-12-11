@@ -64,18 +64,105 @@ watch(
   { deep: true },
 )
 
-function addSelectedToGroup() {
-  if (!bookId.value || !chapter.value || !selectedVerses.value.length) return
-  const verse = selectedVerses.value[0]
-  const alreadyGrouped = groupedVerses.value.some(
-    (g) => g.bookId === bookId.value && g.chapter === chapter.value && g.verse === verse,
-  )
-  if (alreadyGrouped) return
-  groupedVerses.value.push({ bookId: bookId.value, chapter: chapter.value, verse })
+// Toast simple para confirmar acciones silenciosas (agregar/ya existe), sin
+// depender de ninguna librería.
+const toast = ref('')
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+function showToast(message: string) {
+  toast.value = message
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toast.value = ''
+  }, 2500)
+}
+
+function sameVerse(a: GroupedVerse, b: GroupedVerse) {
+  return a.bookId === b.bookId && a.chapter === b.chapter && a.verse === b.verse
+}
+
+// true si quedó agregado, false si ya estaba.
+function commitToGroup(g: GroupedVerse): boolean {
+  const exists = groupedVerses.value.some((x) => sameVerse(x, g))
+  if (!exists) groupedVerses.value.push(g)
+  return !exists
 }
 
 function removeFromGroup(index: number) {
   groupedVerses.value.splice(index, 1)
+}
+
+function clearGroup() {
+  const count = groupedVerses.value.length
+  if (!count) return
+  groupedVerses.value = []
+  showToast(`${count} versículo${count === 1 ? '' : 's'} eliminado${count === 1 ? '' : 's'} del grupo.`)
+}
+
+// "Modo agrupar": mientras está activo, tocar un versículo (en la grilla, el
+// texto completo, o un resultado de búsqueda) solo lo marca/desmarca para el
+// grupo — no lo muestra en el televisor. "Guardar" confirma todo lo marcado
+// de una vez; "Cancelar" descarta la selección sin guardar nada.
+const groupingMode = ref(false)
+const pendingGroup = ref<GroupedVerse[]>([])
+
+function isPending(g: GroupedVerse) {
+  return pendingGroup.value.some((p) => sameVerse(p, g))
+}
+
+function togglePending(g: GroupedVerse) {
+  const i = pendingGroup.value.findIndex((p) => sameVerse(p, g))
+  if (i !== -1) pendingGroup.value.splice(i, 1)
+  else pendingGroup.value.push(g)
+}
+
+function toggleGroupingMode() {
+  groupingMode.value = !groupingMode.value
+  if (!groupingMode.value) pendingGroup.value = []
+}
+
+function onVerseClick(v: number) {
+  if (groupingMode.value) {
+    if (!bookId.value || !chapter.value) return
+    togglePending({ bookId: bookId.value, chapter: chapter.value, verse: v })
+    return
+  }
+  toggleVerse(v)
+}
+
+function onSearchResultClick(r: SearchResult) {
+  if (groupingMode.value) {
+    togglePending({ bookId: r.book, chapter: r.chapter, verse: r.verse })
+    return
+  }
+  selectSearchResult(r)
+}
+
+function verseButtonClass(v: number): string {
+  if (groupingMode.value) {
+    const pending = !!bookId.value && !!chapter.value && isPending({ bookId: bookId.value, chapter: chapter.value, verse: v })
+    return pending ? 'bg-amber-600 font-bold' : 'bg-slate-800 hover:bg-slate-700'
+  }
+  return selectedVerses.value.includes(v) ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'
+}
+
+function saveGroup() {
+  let added = 0
+  for (const g of pendingGroup.value) {
+    if (commitToGroup(g)) added++
+  }
+  const total = pendingGroup.value.length
+  showToast(
+    added === total
+      ? `${added} versículo${added === 1 ? '' : 's'} agregado${added === 1 ? '' : 's'} al grupo.`
+      : `${added} nuevo${added === 1 ? '' : 's'}, ${total - added} ya estaba${total - added === 1 ? '' : 'n'} en el grupo.`,
+  )
+  pendingGroup.value = []
+  groupingMode.value = false
+}
+
+function cancelGrouping() {
+  pendingGroup.value = []
+  groupingMode.value = false
 }
 
 async function goToGrouped(g: GroupedVerse) {
@@ -301,7 +388,7 @@ watch(backgroundId, syncBackground)
       <div class="flex gap-3 items-end">
         <div class="flex flex-col gap-1">
           <span class="text-xs text-slate-400">Fondo</span>
-          <select v-model="backgroundId" class="bg-slate-800 rounded px-3 py-2">
+          <select v-model="backgroundId" class="h-10 bg-slate-800 rounded px-3">
             <option v-for="b in selectableBackgrounds" :key="b.id" :value="b.id">{{ b.label }}</option>
           </select>
         </div>
@@ -310,21 +397,60 @@ watch(backgroundId, syncBackground)
           <button
             type="button"
             @click="toggleHombreIntegral"
-            class="rounded px-4 py-2"
-            :class="hombreIntegralOn ? 'bg-blue-700 hover:bg-blue-600' : 'bg-slate-700 hover:bg-slate-600'"
+            class="h-10 rounded px-3 bg-slate-700 hover:bg-slate-600 flex items-center gap-2 whitespace-nowrap"
           >
-            Hombre Integral: {{ hombreIntegralOn ? 'ON' : 'OFF' }}
+            <span>Hombre Integral</span>
+            <span class="w-9 h-5 rounded-full relative shrink-0" :class="hombreIntegralOn ? 'bg-blue-500' : 'bg-slate-500'">
+              <span
+                class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform"
+                :class="hombreIntegralOn ? 'translate-x-4' : ''"
+              />
+            </span>
           </button>
+        </div>
+        <div class="flex flex-col gap-1">
+          <span class="text-xs text-slate-400">Agrupar versículos</span>
+          <div class="flex gap-2">
+            <button
+              type="button"
+              @click="toggleGroupingMode"
+              class="h-10 rounded px-3 bg-slate-700 hover:bg-slate-600 flex items-center gap-2 whitespace-nowrap"
+            >
+              <span>Modo agrupar</span>
+              <span class="w-9 h-5 rounded-full relative shrink-0" :class="groupingMode ? 'bg-amber-500' : 'bg-slate-500'">
+                <span
+                  class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform"
+                  :class="groupingMode ? 'translate-x-4' : ''"
+                />
+              </span>
+            </button>
+            <button
+              v-if="groupingMode && pendingGroup.length"
+              type="button"
+              @click="saveGroup"
+              class="h-10 rounded px-4 bg-green-700 hover:bg-green-600 whitespace-nowrap"
+            >
+              Guardar ({{ pendingGroup.length }})
+            </button>
+            <button
+              v-if="groupingMode"
+              type="button"
+              @click="cancelGrouping"
+              class="h-10 rounded px-4 bg-slate-700 hover:bg-slate-600 whitespace-nowrap"
+            >
+              Cancelar
+            </button>
+          </div>
         </div>
         <div v-if="selectedVerses.length" class="flex flex-col gap-1">
           <span class="text-xs text-slate-400">Versículo en pantalla</span>
-          <button type="button" @click="hide" class="bg-slate-700 hover:bg-slate-600 rounded px-4 py-2">
+          <button type="button" @click="hide" class="h-10 bg-slate-700 hover:bg-slate-600 rounded px-4">
             Ocultar
           </button>
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-xs text-slate-400">Aplicación</span>
-          <button type="button" @click="closeApp" class="bg-red-700 hover:bg-red-600 rounded px-4 py-2">Cerrar</button>
+          <button type="button" @click="closeApp" class="h-10 bg-red-700 hover:bg-red-600 rounded px-4">Cerrar</button>
         </div>
       </div>
     </div>
@@ -359,8 +485,9 @@ watch(backgroundId, syncBackground)
           v-for="r in textSearchResults.slice(0, 200)"
           :key="r.pk"
           type="button"
-          @click="selectSearchResult(r)"
-          class="text-left rounded px-3 py-2 bg-slate-800 hover:bg-slate-700"
+          @click="onSearchResultClick(r)"
+          class="text-left rounded px-3 py-2"
+          :class="groupingMode && isPending({ bookId: r.book, chapter: r.chapter, verse: r.verse }) ? 'bg-amber-600 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
         >
           <span class="text-slate-400 mr-2">{{ bookName(r.book) }} {{ r.chapter }}:{{ r.verse }}</span
           >{{ r.text.replace(/<[^>]+>/g, '') }}
@@ -430,8 +557,16 @@ watch(backgroundId, syncBackground)
 
       <div v-else class="flex flex-col gap-2">
         <p v-if="!groupedVerses.length" class="text-sm text-slate-400">
-          Todavía no agregaste versículos al grupo — elegí uno y tocá "Agregar a grupo".
+          Todavía no agregaste versículos al grupo — activá "Modo agrupar" para elegirlos.
         </p>
+        <button
+          v-if="groupedVerses.length"
+          type="button"
+          @click="clearGroup"
+          class="self-start rounded px-4 py-2 bg-red-700 hover:bg-red-600 text-sm cursor-pointer"
+        >
+          Eliminar todos ({{ groupedVerses.length }})
+        </button>
         <div v-for="(g, i) in groupedVerses" :key="i" class="flex items-center gap-2">
           <button
             type="button"
@@ -443,7 +578,7 @@ watch(backgroundId, syncBackground)
           <button
             type="button"
             @click="removeFromGroup(i)"
-            class="text-slate-400 hover:text-white px-2"
+            class="text-slate-400 hover:text-white px-2 cursor-pointer"
             aria-label="Quitar del grupo"
           >
             ✕
@@ -474,27 +609,21 @@ watch(backgroundId, syncBackground)
 
       <p v-if="loadingVerses" class="text-sm text-slate-400">Cargando versículos...</p>
       <div v-else-if="chapter && verses.length" class="flex flex-col gap-2">
-        <p class="text-sm text-slate-400">Versículos (tocá uno para mostrarlo, tocar otro lo reemplaza)</p>
+        <p class="text-sm text-slate-400">
+          {{ groupingMode ? 'Tocá los versículos que querés agregar al grupo (no se muestran en el televisor)' : 'Tocá un versículo para mostrarlo (tocar otro lo reemplaza)' }}
+        </p>
         <div class="flex flex-wrap gap-2">
           <button
             v-for="v in verses"
             :key="v.pk"
             type="button"
-            @click="toggleVerse(v.verse)"
+            @click="onVerseClick(v.verse)"
             class="rounded w-12 h-12 flex items-center justify-center"
-            :class="selectedVerses.includes(v.verse) ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
+            :class="verseButtonClass(v.verse)"
           >
             {{ v.verse }}
           </button>
         </div>
-        <button
-          v-if="selectedVerses.length"
-          type="button"
-          @click="addSelectedToGroup"
-          class="self-start rounded px-4 py-2 bg-slate-700 hover:bg-slate-600 text-sm"
-        >
-          + Agregar a grupo
-        </button>
       </div>
     </div>
 
@@ -504,13 +633,20 @@ watch(backgroundId, syncBackground)
         :key="v.pk"
         :id="`verse-${v.verse}`"
         type="button"
-        @click="toggleVerse(v.verse)"
+        @click="onVerseClick(v.verse)"
         class="text-left rounded px-3 py-2"
-        :class="selectedVerses.includes(v.verse) ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
+        :class="verseButtonClass(v.verse)"
       >
         <span class="text-slate-400 mr-2">{{ v.verse }}</span>{{ v.text.replace(/<[^>]+>/g, '') }}
       </button>
     </div>
+    </div>
+
+    <div
+      v-if="toast"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-600 text-white rounded px-4 py-2 shadow-lg z-50"
+    >
+      {{ toast }}
     </div>
   </main>
 </template>
