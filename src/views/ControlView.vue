@@ -12,6 +12,24 @@ const verses = ref<Verse[]>([])
 const selectedVerses = ref<number[]>([])
 const error = ref('')
 
+// Los fondos con hideLogo ya traen su propio texto/logo: no pueden mezclarse con un versículo encima.
+const selectableBackgrounds = computed(() => BACKGROUNDS.filter((b) => !b.hideLogo))
+const specialBackgrounds = computed(() => BACKGROUNDS.filter((b) => b.hideLogo))
+const backgroundId = ref(BACKGROUNDS[0].id)
+const specialBackgroundId = ref<string | null>(null)
+const effectiveBackgroundId = computed(() => specialBackgroundId.value ?? backgroundId.value)
+
+function syncBackground() {
+  window.api.setBackground({ visible: true, backgroundId: effectiveBackgroundId.value })
+}
+
+watch(backgroundId, syncBackground)
+watch(specialBackgroundId, (id) => {
+  // Activar un fondo especial mata el versículo que esté en pantalla.
+  if (id) selectedVerses.value = []
+  syncBackground()
+})
+
 const selectedBook = computed(() => books.value.find((b) => b.bookid === bookId.value))
 const bookName = (id: number) => books.value.find((b) => b.bookid === id)?.name ?? ''
 
@@ -336,9 +354,9 @@ watch(chosenVerses, (chosen) => {
     isShowingVerse.value = false
     return
   }
-  // Mostrar un versículo estando en el fondo especial vuelve al gradiente por defecto.
-  if (hombreIntegralOn.value) {
-    hombreIntegralOn.value = false
+  // Mostrar un versículo estando en un fondo especial vuelve al gradiente por defecto.
+  if (specialBackgroundId.value) {
+    specialBackgroundId.value = null
     backgroundId.value = BACKGROUNDS[0].id
     syncBackground()
   }
@@ -358,25 +376,6 @@ function closeApp() {
   window.api.closeApp()
 }
 
-const selectableBackgrounds = computed(() => BACKGROUNDS.filter((b) => b.id !== 'hombre-integral'))
-const backgroundId = ref(BACKGROUNDS[0].id)
-const hombreIntegralOn = ref(false)
-const effectiveBackgroundId = computed(() => (hombreIntegralOn.value ? 'hombre-integral' : backgroundId.value))
-
-function syncBackground() {
-  window.api.setBackground({ visible: true, backgroundId: effectiveBackgroundId.value })
-}
-
-function toggleHombreIntegral() {
-  hombreIntegralOn.value = !hombreIntegralOn.value
-  // Activar el fondo especial mata el versículo que esté en pantalla.
-  if (hombreIntegralOn.value) {
-    selectedVerses.value = []
-  }
-  syncBackground()
-}
-
-watch(backgroundId, syncBackground)
 </script>
 
 <template>
@@ -392,19 +391,10 @@ watch(backgroundId, syncBackground)
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-xs text-slate-400">Fondo especial</span>
-          <button
-            type="button"
-            @click="toggleHombreIntegral"
-            class="h-10 rounded px-3 bg-slate-700 hover:bg-slate-600 flex items-center gap-2 whitespace-nowrap"
-          >
-            <span>Hombre Integral</span>
-            <span class="w-9 h-5 rounded-full relative shrink-0" :class="hombreIntegralOn ? 'bg-blue-500' : 'bg-slate-500'">
-              <span
-                class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform"
-                :class="hombreIntegralOn ? 'translate-x-4' : ''"
-              />
-            </span>
-          </button>
+          <select v-model="specialBackgroundId" class="h-10 bg-slate-800 rounded px-3">
+            <option :value="null">Ninguno</option>
+            <option v-for="b in specialBackgrounds" :key="b.id" :value="b.id">{{ b.label }}</option>
+          </select>
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-xs text-slate-400">Agrupar versículos</span>
