@@ -379,9 +379,12 @@ function closeApp() {
 </script>
 
 <template>
-  <main class="h-screen overflow-y-auto bg-slate-900 text-white p-6 flex flex-col gap-4">
-    <div class="flex justify-between items-center">
-      <h1 class="text-4xl font-semibold">CONTROL VERSICULOS - CBI NACIDOS DE NUEVO</h1>
+  <main class="h-screen overflow-y-auto bg-gradient-to-b from-slate-900 to-slate-950 text-white p-6 flex flex-col gap-4">
+    <div class="flex justify-between items-end border-b border-slate-700/70 pb-4">
+      <div>
+        <h1 class="text-4xl font-semibold tracking-tight">Control Versículos</h1>
+        <p class="text-xl font-semibold text-cyan-400 tracking-wide">CBI NACIDOS DE NUEVO</p>
+      </div>
       <div class="flex gap-3 items-end">
         <div class="flex flex-col gap-1">
           <span class="text-xs text-slate-400">Fondo</span>
@@ -445,48 +448,50 @@ function closeApp() {
 
     <div class="flex gap-6 flex-1 min-h-0">
     <div class="w-1/2 flex flex-col gap-4 min-h-0 overflow-y-auto pr-2">
-      <label class="flex flex-col gap-1 items-center text-center">
-        Buscar por texto (en toda la Biblia)
-        <div class="relative w-full">
-          <input
-            v-model="textSearch"
-            type="text"
-            placeholder="Ej. amor, gracia, salvación..."
-            class="bg-slate-800 rounded px-3 py-2 w-full pr-10"
-          />
-          <button
-            v-if="textSearch"
-            type="button"
-            @click="textSearch = ''"
-            class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white px-2"
-            aria-label="Limpiar búsqueda"
-          >
-            ✕
-          </button>
-        </div>
-      </label>
+      <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3 flex flex-col gap-3">
+        <label class="flex flex-col gap-1 items-center text-center">
+          Buscar por texto (en toda la Biblia)
+          <div class="relative w-full">
+            <input
+              v-model="textSearch"
+              type="text"
+              placeholder="Ej. amor, gracia, salvación..."
+              class="bg-slate-800 rounded px-3 py-2 w-full pr-10"
+            />
+            <button
+              v-if="textSearch"
+              type="button"
+              @click="textSearch = ''"
+              class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white px-2"
+              aria-label="Limpiar búsqueda"
+            >
+              ✕
+            </button>
+          </div>
+        </label>
 
-      <div v-if="textSearch.trim().length >= 3" class="flex flex-col gap-1 max-h-64 overflow-y-auto pr-2">
-        <p v-if="searchingText" class="text-sm text-slate-400">Buscando...</p>
-        <p v-else-if="!textSearchResults.length" class="text-sm text-slate-400">Sin resultados.</p>
-        <button
-          v-for="r in textSearchResults.slice(0, 200)"
-          :key="r.pk"
-          type="button"
-          @click="onSearchResultClick(r)"
-          class="text-left rounded px-3 py-2"
-          :class="groupingMode && isPending({ bookId: r.book, chapter: r.chapter, verse: r.verse }) ? 'bg-amber-600 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
-        >
-          <span class="text-slate-400 mr-2">{{ bookName(r.book) }} {{ r.chapter }}:{{ r.verse }}</span
-          >{{ r.text.replace(/<[^>]+>/g, '') }}
-        </button>
-        <p v-if="textSearchResults.length > 200" class="text-xs text-slate-500">
-          Mostrando los primeros 200 de {{ textSearchResults.length }} resultados — afiná la búsqueda.
-        </p>
+        <div v-if="textSearch.trim().length >= 3" class="flex flex-col gap-1 h-64 overflow-y-auto pr-2">
+          <p v-if="searchingText" class="text-sm text-slate-400">Buscando...</p>
+          <p v-else-if="!textSearchResults.length" class="text-sm text-slate-400">Sin resultados.</p>
+          <button
+            v-for="r in textSearchResults.slice(0, 200)"
+            :key="r.pk"
+            type="button"
+            @click="onSearchResultClick(r)"
+            class="text-left rounded px-3 py-2"
+            :class="groupingMode && isPending({ bookId: r.book, chapter: r.chapter, verse: r.verse }) ? 'bg-amber-600 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
+          >
+            <span class="text-slate-400 mr-2">{{ bookName(r.book) }} {{ r.chapter }}:{{ r.verse }}</span
+            >{{ r.text.replace(/<[^>]+>/g, '') }}
+          </button>
+          <p v-if="textSearchResults.length > 200" class="text-xs text-slate-500">
+            Mostrando los primeros 200 de {{ textSearchResults.length }} resultados — afiná la búsqueda.
+          </p>
+        </div>
       </div>
 
-      <div class="flex flex-col gap-1">
-        <span>Versión</span>
+      <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3 flex flex-col gap-2">
+        <span class="text-xs font-semibold uppercase tracking-wide text-cyan-400">Versión</span>
         <div class="flex gap-2">
           <button
             v-for="t in TRANSLATIONS"
@@ -501,82 +506,82 @@ function closeApp() {
         </div>
       </div>
 
-      <hr class="border-slate-700" />
-
-      <div class="flex gap-2 flex-wrap">
-        <button
-          type="button"
-          @click="testamentTab = 'AT'"
-          class="rounded px-4 py-2"
-          :class="testamentTab === 'AT' ? 'bg-blue-700' : 'bg-slate-800 hover:bg-slate-700'"
-        >
-          Libros Antiguo Testamento
-        </button>
-        <button
-          type="button"
-          @click="testamentTab = 'NT'"
-          class="rounded px-4 py-2"
-          :class="testamentTab === 'NT' ? 'bg-blue-700' : 'bg-slate-800 hover:bg-slate-700'"
-        >
-          Libros Nuevo Testamento
-        </button>
-        <button
-          type="button"
-          @click="testamentTab = 'GROUP'"
-          class="rounded px-4 py-2"
-          :class="testamentTab === 'GROUP' ? 'bg-blue-700' : 'bg-slate-800 hover:bg-slate-700'"
-        >
-          Versículos agrupados ({{ groupedVerses.length }})
-        </button>
-      </div>
-
-      <div v-if="testamentTab !== 'GROUP'" class="flex flex-wrap gap-2">
-        <button
-          v-for="b in booksByTestament[testamentTab]"
-          :key="b.bookid"
-          type="button"
-          @click="selectBook(b)"
-          class="rounded w-14 h-14 flex items-center justify-center"
-          :class="bookId === b.bookid ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
-        >
-          {{ bookAbbrev(b.bookid) }}
-        </button>
-      </div>
-
-      <div v-else class="flex flex-col gap-2">
-        <p v-if="!groupedVerses.length" class="text-sm text-slate-400">
-          Todavía no agregaste versículos al grupo — activá "Modo agrupar" para elegirlos.
-        </p>
-        <button
-          v-if="groupedVerses.length"
-          type="button"
-          @click="clearGroup"
-          class="self-start rounded px-4 py-2 bg-red-700 hover:bg-red-600 text-sm cursor-pointer"
-        >
-          Eliminar todos ({{ groupedVerses.length }})
-        </button>
-        <div v-for="(g, i) in groupedVerses" :key="i" class="flex items-center gap-2">
+      <div class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3 flex flex-col gap-3">
+        <div class="flex gap-2 flex-wrap">
           <button
             type="button"
-            @click="goToGrouped(g)"
-            class="flex-1 text-left rounded px-3 py-2 bg-slate-800 hover:bg-slate-700"
+            @click="testamentTab = 'AT'"
+            class="rounded px-4 py-2"
+            :class="testamentTab === 'AT' ? 'bg-blue-700' : 'bg-slate-800 hover:bg-slate-700'"
           >
-            {{ bookName(g.bookId) }} {{ g.chapter }}:{{ g.verse }}
+            Libros Antiguo Testamento
           </button>
           <button
             type="button"
-            @click="removeFromGroup(i)"
-            class="text-slate-400 hover:text-white px-2 cursor-pointer"
-            aria-label="Quitar del grupo"
+            @click="testamentTab = 'NT'"
+            class="rounded px-4 py-2"
+            :class="testamentTab === 'NT' ? 'bg-blue-700' : 'bg-slate-800 hover:bg-slate-700'"
           >
-            ✕
+            Libros Nuevo Testamento
           </button>
+          <button
+            type="button"
+            @click="testamentTab = 'GROUP'"
+            class="rounded px-4 py-2"
+            :class="testamentTab === 'GROUP' ? 'bg-blue-700' : 'bg-slate-800 hover:bg-slate-700'"
+          >
+            Versículos agrupados ({{ groupedVerses.length }})
+          </button>
+        </div>
+
+        <div v-if="testamentTab !== 'GROUP'" class="flex flex-wrap gap-2">
+          <button
+            v-for="b in booksByTestament[testamentTab]"
+            :key="b.bookid"
+            type="button"
+            @click="selectBook(b)"
+            class="rounded w-14 h-14 flex items-center justify-center"
+            :class="bookId === b.bookid ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
+          >
+            {{ bookAbbrev(b.bookid) }}
+          </button>
+        </div>
+
+        <div v-else class="flex flex-col gap-2">
+          <p v-if="!groupedVerses.length" class="text-sm text-slate-400">
+            Todavía no agregaste versículos al grupo — activá "Modo agrupar" para elegirlos.
+          </p>
+          <button
+            v-if="groupedVerses.length"
+            type="button"
+            @click="clearGroup"
+            class="self-start rounded px-4 py-2 bg-red-700 hover:bg-red-600 text-sm cursor-pointer"
+          >
+            Eliminar todos ({{ groupedVerses.length }})
+          </button>
+          <div v-for="(g, i) in groupedVerses" :key="i" class="flex items-center gap-2">
+            <button
+              type="button"
+              @click="goToGrouped(g)"
+              class="flex-1 text-left rounded px-3 py-2 bg-slate-800 hover:bg-slate-700"
+            >
+              {{ bookName(g.bookId) }} {{ g.chapter }}:{{ g.verse }}
+            </button>
+            <button
+              type="button"
+              @click="removeFromGroup(i)"
+              class="text-slate-400 hover:text-white px-2 cursor-pointer"
+              aria-label="Quitar del grupo"
+            >
+              ✕
+            </button>
+          </div>
         </div>
       </div>
 
-      <div v-if="selectedBook && testamentTab !== 'GROUP'" class="flex flex-col gap-2">
+      <div v-if="selectedBook && testamentTab !== 'GROUP'" class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3 flex flex-col gap-2">
         <h2 class="text-2xl font-semibold">{{ selectedBook.name }}</h2>
-        <p class="text-sm text-slate-400">Capítulos</p>
+        <p class="text-xs font-semibold uppercase tracking-wide text-cyan-400">Capítulos</p>
         <div class="flex flex-wrap gap-2">
           <button
             v-for="c in selectedBook.chapters"
@@ -591,12 +596,10 @@ function closeApp() {
         </div>
       </div>
 
-      <hr v-if="selectedBook && testamentTab !== 'GROUP'" class="border-slate-700" />
-
       <p v-if="error" class="text-red-400">{{ error }}</p>
 
       <p v-if="loadingVerses" class="text-sm text-slate-400">Cargando versículos...</p>
-      <div v-else-if="chapter && verses.length" class="flex flex-col gap-2">
+      <div v-else-if="chapter && verses.length" class="bg-slate-800/40 border border-slate-700/60 rounded-xl p-3 flex flex-col gap-2">
         <p class="text-sm text-slate-400">
           {{ groupingMode ? 'Tocá los versículos que querés agregar al grupo (no se muestran en el televisor)' : 'Tocá un versículo para mostrarlo (tocar otro lo reemplaza)' }}
         </p>
@@ -615,7 +618,7 @@ function closeApp() {
       </div>
     </div>
 
-    <div class="w-1/2 flex flex-col gap-1 min-h-0 overflow-y-auto pr-2">
+    <div class="w-1/2 flex flex-col gap-1 min-h-0 overflow-y-auto pr-2 bg-slate-800/20 border border-slate-700/50 rounded-xl p-3">
       <button
         v-for="v in verses"
         :key="v.pk"
@@ -632,7 +635,7 @@ function closeApp() {
 
     <div
       v-if="toast"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-600 text-white rounded px-4 py-2 shadow-lg z-50"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 border border-cyan-600/60 text-white rounded px-4 py-2 shadow-lg z-50"
     >
       {{ toast }}
     </div>
