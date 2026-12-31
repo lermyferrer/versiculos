@@ -25,3 +25,5 @@ export const BACKGROUNDS: Background[] = [
   { id: 'bienvenida-1', label: 'Bienvenida 1', kind: 'image', src: bienvenida1, hideLogo: true },
   { id: 'bienvenida-2', label: 'Bienvenida 2', kind: 'image', src: bienvenida2, hideLogo: true },
 ]
+
+export const DEFAULT_BACKGROUND_ID = 'zul-3'

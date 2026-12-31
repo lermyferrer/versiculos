@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { fetchBooks, fetchChapter, searchText, TRANSLATIONS, type Book, type Verse, type SearchResult } from '../services/bolls'
-import { BACKGROUNDS } from '../assets/backgrounds'
-import { bookAbbrev, OLD_TESTAMENT_MAX_BOOKID } from '../assets/bookAbbrev'
+import { BACKGROUNDS, DEFAULT_BACKGROUND_ID } from '../assets/backgrounds'
+import { bookAbbrev, bookCategoryClass, OLD_TESTAMENT_MAX_BOOKID } from '../assets/bookAbbrev'
 
 const translation = ref(TRANSLATIONS[0].code)
 const books = ref<Book[]>([])
@@ -15,7 +15,7 @@ const error = ref('')
 // Los fondos con hideLogo ya traen su propio texto/logo: no pueden mezclarse con un versículo encima.
 const selectableBackgrounds = computed(() => BACKGROUNDS.filter((b) => !b.hideLogo))
 const specialBackgrounds = computed(() => BACKGROUNDS.filter((b) => b.hideLogo))
-const backgroundId = ref(BACKGROUNDS[0].id)
+const backgroundId = ref(DEFAULT_BACKGROUND_ID)
 const specialBackgroundId = ref<string | null>(null)
 const effectiveBackgroundId = computed(() => specialBackgroundId.value ?? backgroundId.value)
 
@@ -357,7 +357,7 @@ watch(chosenVerses, (chosen) => {
   // Mostrar un versículo estando en un fondo especial vuelve al gradiente por defecto.
   if (specialBackgroundId.value) {
     specialBackgroundId.value = null
-    backgroundId.value = BACKGROUNDS[0].id
+    backgroundId.value = DEFAULT_BACKGROUND_ID
     syncBackground()
   }
   window.api.sendVerse({
@@ -380,9 +380,9 @@ function closeApp() {
 
 <template>
   <main class="h-screen overflow-y-auto bg-gradient-to-b from-slate-900 to-slate-950 text-white p-6 flex flex-col gap-4">
-    <div class="flex justify-between items-end border-b border-slate-700/70 pb-4">
+    <div class="flex justify-between items-end border-b border-slate-700/70 pb-2">
       <div>
-        <h1 class="text-4xl font-semibold tracking-tight">Control Versículos</h1>
+        <h1 class="text-2xl font-semibold tracking-tight">Control Versículos</h1>
         <p class="text-xl font-semibold text-cyan-400 tracking-wide">CBI NACIDOS DE NUEVO</p>
       </div>
       <div class="flex gap-3 items-end">
@@ -540,8 +540,8 @@ function closeApp() {
             :key="b.bookid"
             type="button"
             @click="selectBook(b)"
-            class="rounded w-14 h-14 flex items-center justify-center"
-            :class="bookId === b.bookid ? 'bg-blue-700 font-bold' : 'bg-slate-800 hover:bg-slate-700'"
+            class="rounded w-16 h-16 flex items-center justify-center"
+            :class="bookId === b.bookid ? 'bg-blue-700 font-bold' : bookCategoryClass(b.bookid)"
           >
             {{ bookAbbrev(b.bookid) }}
           </button>

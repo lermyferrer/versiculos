@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import logo from '../assets/logo.png'
-import { BACKGROUNDS } from '../assets/backgrounds'
+import { BACKGROUNDS, DEFAULT_BACKGROUND_ID } from '../assets/backgrounds'
 
 const GLOW = 'radial-gradient(ellipse 1400px 520px at 50% -80px, rgba(147,197,253,0.30), transparent 70%)'
 const ELEGANT_GRADIENT = 'linear-gradient(90deg, #0c1c40 0%, #0a172f 35%, #060a14 70%, #000000 100%)'
@@ -10,7 +10,7 @@ const reference = ref('')
 const version = ref('')
 const verses = ref<{ number: number; text: string }[]>([])
 const backgroundOn = ref(true)
-const backgroundId = ref(BACKGROUNDS[0].id)
+const backgroundId = ref(DEFAULT_BACKGROUND_ID)
 
 const showBackground = computed(() => verses.value.length > 0 || backgroundOn.value)
 const selectedBackground = computed(
